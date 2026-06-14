@@ -37,5 +37,14 @@ safe to re-run after pulling changes.
 ## Test project
 
 For the automated test suite (see `tests/`), create a **second** free
-Supabase project, run the same `schema.sql` + `seed.sql` against it, and
-put its credentials in `.env.test` so tests don't touch production data.
+Supabase project, run the same `schema.sql` + `seed.sql` against it, sign
+up a viewer and an admin test user (promote the admin via the SQL above),
+then copy `.env.test.example` to `.env.test` and fill in:
+
+- The test project's URL/anon/service-role keys and device tokens.
+- `TEST_VIEWER_EMAIL`/`TEST_VIEWER_PASSWORD` and
+  `TEST_ADMIN_EMAIL`/`TEST_ADMIN_PASSWORD` for the two users above.
+
+Without `.env.test`, `npm test` and `npm run test:e2e` skip the
+integration/RLS/e2e suites (they can't be faked without a real backend) but
+still run cleanly.
