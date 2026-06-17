@@ -18,7 +18,7 @@ export default function PowerChart({ data }: { data: ChartPoint[] }) {
       className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5 shadow-lg shadow-black/10"
     >
       <h3 className="mb-4 text-sm font-medium text-slate-400">Generation vs. Demand (W)</h3>
-      <div className="h-64 w-full">
+      <div className="h-64 w-full min-h-0">
         {data.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
             No data yet — readings will appear here in real time.

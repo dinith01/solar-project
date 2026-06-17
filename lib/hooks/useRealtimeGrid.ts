@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { CHART_MAX_POINTS, HOUSE_NODE_IDS, NODE_IDS } from "@/lib/utils/constants";
 import type { Reading, RelayCommand, RelayStatus } from "@/types/domain";
@@ -33,11 +34,8 @@ function snapshotPoint(latestByNode: Record<string, Reading | undefined>): Chart
   };
 }
 
-/**
- * Subscribes to Supabase Realtime changes on `readings`, `relay_commands`,
- * and `relay_status`, merging them into the initial server-fetched state.
- */
 export function useRealtimeGrid(initial: InitialGridData): GridState {
+  const router = useRouter();
   const [latestByNode, setLatestByNode] = useState(initial.latestByNode);
   const [relayCommands, setRelayCommands] = useState(initial.relayCommands);
   const [relayStatus, setRelayStatus] = useState(initial.relayStatus);
@@ -47,6 +45,13 @@ export function useRealtimeGrid(initial: InitialGridData): GridState {
   useEffect(() => {
     latestByNodeRef.current = latestByNode;
   }, [latestByNode]);
+
+  // Refresh server data when the tab regains focus (catches stale session after role changes)
+  useEffect(() => {
+    const onFocus = () => router.refresh();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [router]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -82,12 +87,19 @@ export function useRealtimeGrid(initial: InitialGridData): GridState {
           setRelayCommands((prev) => ({ ...prev, [command.node_id]: command }));
         },
       )
-      .subscribe();
+      .subscribe((status, err) => {
+        if (err) console.error("[Realtime] subscription error:", err);
+        // If the channel drops (e.g. after a session refresh), reload server data
+        // so Next.js re-mounts the component with a fresh subscription
+        if (status === "CHANNEL_ERROR" || status === "CLOSED") {
+          router.refresh();
+        }
+      });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [router]);
 
   return { latestByNode, relayCommands, relayStatus, chartData };
 }
