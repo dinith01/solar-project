@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import StatusBadge, { type StatusVariant } from "@/components/StatusBadge";
 import RelayToggle from "@/components/RelayToggle";
@@ -18,8 +19,13 @@ interface HouseCardProps {
 
 export default function HouseCard({ node, role, reading, relayCommand, relayStatus, accent = "sky" }: HouseCardProps) {
   const hasData = !!reading;
-  const stale = hasData && isStale(reading!.recorded_at, STALE_AFTER_MS);
   const cutoff = relayStatus?.actual_state === "cutoff";
+
+  // isStale calls Date.now() — must be client-only to avoid SSR/hydration mismatch.
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    setStale(hasData && isStale(reading!.recorded_at, STALE_AFTER_MS));
+  }, [hasData, reading]);
 
   let variant: StatusVariant = "offline";
   if (cutoff) variant = "cutoff";
@@ -72,7 +78,7 @@ export default function HouseCard({ node, role, reading, relayCommand, relayStat
       )}
 
       <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3 text-xs text-slate-500">
-        <span>Updated {formatTimestamp(reading?.recorded_at ?? null)}</span>
+        <span suppressHydrationWarning>Updated {formatTimestamp(reading?.recorded_at ?? null)}</span>
         {node.has_relay && relayCommand && relayStatus && (
           <RelayToggle
             nodeId={node.id}

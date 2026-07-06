@@ -68,6 +68,12 @@ async function postReading(node: NodeConfig) {
     return;
   }
 
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    console.error(`[${node.id}] ingest: unexpected response (deployment protection active? got ${contentType})`);
+    return;
+  }
+
   console.log(
     `[${node.id}] V=${reading.voltage.toFixed(1)} A=${reading.current.toFixed(2)} W=${reading.power.toFixed(1)}`,
   );
@@ -83,7 +89,14 @@ async function syncRelay(node: NodeConfig) {
     return;
   }
 
-  const { desired_state }: { desired_state: RelayState } = await res.json();
+  let data: { desired_state: RelayState };
+  try {
+    data = await res.json();
+  } catch {
+    console.error(`[${node.id}] relay poll: response is not JSON (deployment protection active?)`);
+    return;
+  }
+  const { desired_state } = data;
 
   if (lastReported.get(node.id) === desired_state) return;
 

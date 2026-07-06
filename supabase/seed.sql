@@ -5,10 +5,10 @@
 -- firmware can authenticate.
 
 insert into public.nodes (id, name, type, has_relay, device_token) values
-  ('gen-01',   'Solar Generation', 'generation', true, 'CHANGE_ME_GEN_01_TOKEN'),
-  ('house-01', 'House 1',          'house',      true, 'CHANGE_ME_HOUSE_01_TOKEN'),
-  ('house-02', 'House 2',          'house',      true, 'CHANGE_ME_HOUSE_02_TOKEN'),
-  ('house-03', 'House 3',          'house',      true, 'CHANGE_ME_HOUSE_03_TOKEN')
+  ('gen-01',   'Solar Generation', 'generation', true, '5c9f211a6e3a5fa917f4641c4282de0e'),
+  ('house-01', 'House 1',          'house',      true, '5c9f211a6e3a5fa917f4641c4282de0e'),
+  ('house-02', 'House 2',          'house',      true, '5c9f211a6e3a5fa917f4641c4282de0e'),
+  ('house-03', 'House 3',          'house',      true, '5c9f211a6e3a5fa917f4641c4282de0e')
 on conflict (id) do nothing;
 
 insert into public.relay_commands (node_id) values
