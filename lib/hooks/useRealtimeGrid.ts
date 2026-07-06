@@ -68,54 +68,67 @@ export function useRealtimeGrid(initial: InitialGridData): GridState {
 
   useEffect(() => {
     const supabase = createClient();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
 
-    const channel = supabase
-      .channel(`grid-realtime-${channelId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "readings" },
-        (payload) => {
-          const reading = payload.new as Reading;
-          const next = { ...latestByNodeRef.current, [reading.node_id]: reading };
-          setLatestByNode(next);
-          setChartData((prev) => {
-            const updated = [...prev, snapshotPoint(next)];
-            return updated.length > CHART_MAX_POINTS ? updated.slice(-CHART_MAX_POINTS) : updated;
-          });
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "relay_status" },
-        (payload) => {
-          const status = payload.new as RelayStatus;
-          setRelayStatus((prev) => ({ ...prev, [status.node_id]: status }));
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "relay_commands" },
-        (payload) => {
-          const command = payload.new as RelayCommand;
-          setRelayCommands((prev) => ({ ...prev, [command.node_id]: command }));
-        },
-      )
-      .subscribe((status, err) => {
-        if (err) console.error("[Realtime] subscription error:", err);
-        // Do NOT call router.refresh() here. The channel briefly hits CLOSED during
-        // the initial WebSocket handshake after every page load; triggering
-        // router.refresh() at that point races the subscription setup, causes cookie
-        // updates that rotate the auth token, and creates a freeze loop.
-        // Supabase reconnects the WebSocket automatically on transient failures.
-        if (status === "SUBSCRIBED") {
-          console.debug("[Realtime] subscribed");
+    function subscribe() {
+      if (channel) supabase.removeChannel(channel);
+
+      channel = supabase
+        .channel(`grid-realtime-${channelId}`)
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "readings" },
+          (payload) => {
+            const reading = payload.new as Reading;
+            const next = { ...latestByNodeRef.current, [reading.node_id]: reading };
+            setLatestByNode(next);
+            setChartData((prev) => {
+              const updated = [...prev, snapshotPoint(next)];
+              return updated.length > CHART_MAX_POINTS ? updated.slice(-CHART_MAX_POINTS) : updated;
+            });
+          },
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "relay_status" },
+          (payload) => {
+            const status = payload.new as RelayStatus;
+            setRelayStatus((prev) => ({ ...prev, [status.node_id]: status }));
+          },
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "relay_commands" },
+          (payload) => {
+            const command = payload.new as RelayCommand;
+            setRelayCommands((prev) => ({ ...prev, [command.node_id]: command }));
+          },
+        )
+        .subscribe((status, err) => {
+          if (err) console.error("[Realtime] subscription error:", err);
+        });
+    }
+
+    // Subscribe immediately with whatever token is currently available.
+    subscribe();
+
+    // After a page refresh, @supabase/ssr refreshes the session cookie server-side.
+    // The browser client picks up the new JWT via TOKEN_REFRESHED / SIGNED_IN.
+    // Without this, the WebSocket auth is stale and postgres_changes events are
+    // silently dropped by Supabase's RLS check — appearing as a "freeze".
+    const { data: { subscription: authListener } } = supabase.auth.onAuthStateChange(
+      (event) => {
+        if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN") {
+          subscribe();
         }
-      });
+      },
+    );
 
     return () => {
-      supabase.removeChannel(channel);
+      authListener.unsubscribe();
+      if (channel) supabase.removeChannel(channel);
     };
-  }, [channelId]); // channelId is stable per mount; router removed (no longer used inside)
+  }, [channelId]);
 
   return { latestByNode, relayCommands, relayStatus, chartData };
 }
