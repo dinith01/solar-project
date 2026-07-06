@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { motion } from "framer-motion";
 
@@ -10,6 +11,11 @@ export interface ChartPoint {
 }
 
 export default function PowerChart({ data }: { data: ChartPoint[] }) {
+  // Only render ResponsiveContainer after mount — it calls ResizeObserver which
+  // requires a real DOM and will log width/height = -1 errors if run during SSR.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -19,7 +25,7 @@ export default function PowerChart({ data }: { data: ChartPoint[] }) {
     >
       <h3 className="mb-4 text-sm font-medium text-slate-400">Generation vs. Demand (W)</h3>
       <div className="h-64 w-full min-h-0">
-        {data.length === 0 ? (
+        {!mounted || data.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
             No data yet — readings will appear here in real time.
           </div>

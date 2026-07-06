@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { CHART_MAX_POINTS, HOUSE_NODE_IDS, NODE_IDS } from "@/lib/utils/constants";
@@ -36,28 +36,41 @@ function snapshotPoint(latestByNode: Record<string, Reading | undefined>): Chart
 
 export function useRealtimeGrid(initial: InitialGridData): GridState {
   const router = useRouter();
+  const channelId = useId(); // unique per mount — prevents name collisions on fast refresh
   const [latestByNode, setLatestByNode] = useState(initial.latestByNode);
   const [relayCommands, setRelayCommands] = useState(initial.relayCommands);
   const [relayStatus, setRelayStatus] = useState(initial.relayStatus);
-  const [chartData, setChartData] = useState<ChartPoint[]>(() => [snapshotPoint(initial.latestByNode)]);
+  // Start empty so the useState initializer never calls toLocaleTimeString() during SSR.
+  // Seeded after mount via useEffect to avoid the server/client time mismatch (#418).
+  const [chartData, setChartData] = useState<ChartPoint[]>([]);
 
   const latestByNodeRef = useRef(latestByNode);
   useEffect(() => {
     latestByNodeRef.current = latestByNode;
   }, [latestByNode]);
 
-  // Refresh server data when the tab regains focus (catches stale session after role changes)
+  // Seed the first chart point after mount (safe to call toLocaleTimeString client-side).
   useEffect(() => {
-    const onFocus = () => router.refresh();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    setChartData([snapshotPoint(initial.latestByNode)]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Refresh server data when the tab becomes visible again after being hidden (e.g. user
+  // switched tabs). Using visibilitychange rather than focus so it does NOT fire on
+  // initial page load — a focus event fires on load and would race the subscription setup.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [router]);
 
   useEffect(() => {
     const supabase = createClient();
 
     const channel = supabase
-      .channel("grid-realtime")
+      .channel(`grid-realtime-${channelId}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "readings" },
@@ -89,17 +102,20 @@ export function useRealtimeGrid(initial: InitialGridData): GridState {
       )
       .subscribe((status, err) => {
         if (err) console.error("[Realtime] subscription error:", err);
-        // If the channel drops (e.g. after a session refresh), reload server data
-        // so Next.js re-mounts the component with a fresh subscription
-        if (status === "CHANNEL_ERROR" || status === "CLOSED") {
-          router.refresh();
+        // Do NOT call router.refresh() here. The channel briefly hits CLOSED during
+        // the initial WebSocket handshake after every page load; triggering
+        // router.refresh() at that point races the subscription setup, causes cookie
+        // updates that rotate the auth token, and creates a freeze loop.
+        // Supabase reconnects the WebSocket automatically on transient failures.
+        if (status === "SUBSCRIBED") {
+          console.debug("[Realtime] subscribed");
         }
       });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [router]);
+  }, [channelId]); // channelId is stable per mount; router removed (no longer used inside)
 
   return { latestByNode, relayCommands, relayStatus, chartData };
 }
