@@ -11,8 +11,6 @@ export interface ChartPoint {
 }
 
 export default function PowerChart({ data }: { data: ChartPoint[] }) {
-  // Only render ResponsiveContainer after mount — it calls ResizeObserver which
-  // requires a real DOM and will log width/height = -1 errors if run during SSR.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
@@ -23,7 +21,19 @@ export default function PowerChart({ data }: { data: ChartPoint[] }) {
       transition={{ duration: 0.35, ease: "easeOut", delay: 0.1 }}
       className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5 shadow-lg shadow-black/10"
     >
-      <h3 className="mb-4 text-sm font-medium text-slate-400">Generation vs. Demand (W)</h3>
+      <div className="mb-4 flex items-center justify-between">
+        <h3 className="text-sm font-medium text-slate-400">Power over Time (W)</h3>
+        <div className="flex items-center gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2 w-4 rounded-full bg-amber-400" />
+            Generation
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2 w-4 rounded-full bg-sky-400" />
+            Demand
+          </span>
+        </div>
+      </div>
       <div className="h-64 w-full min-h-0">
         {!mounted || data.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
@@ -34,8 +44,8 @@ export default function PowerChart({ data }: { data: ChartPoint[] }) {
             <AreaChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
               <defs>
                 <linearGradient id="genGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#34d399" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#34d399" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#fbbf24" stopOpacity={0.4} />
+                  <stop offset="95%" stopColor="#fbbf24" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="demandGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.4} />
@@ -52,7 +62,7 @@ export default function PowerChart({ data }: { data: ChartPoint[] }) {
               <Area
                 type="monotone"
                 dataKey="generation"
-                stroke="#34d399"
+                stroke="#fbbf24"
                 fill="url(#genGradient)"
                 strokeWidth={2}
                 name="Generation"

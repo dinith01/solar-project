@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { Sun } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Node, UserRole } from "@/types/domain";
 
@@ -24,15 +25,20 @@ export default function DashboardShell({ email, role, children }: DashboardShell
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950/80 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-amber-900/30 bg-slate-950/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
           <div className="flex items-center gap-3">
-            <motion.span
-              className="inline-block h-3 w-3 rounded-full bg-emerald-400"
-              animate={{ opacity: [1, 0.4, 1] }}
-              transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-            />
-            <h1 className="text-lg font-semibold text-slate-50">Solar Grid Monitor</h1>
+            <motion.div
+              className="relative flex items-center justify-center"
+              animate={{ opacity: [1, 0.5, 1] }}
+              transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
+            >
+              <span className="absolute inline-block h-5 w-5 rounded-full bg-amber-400/20 blur-sm" />
+              <Sun size={18} className="relative text-amber-400" strokeWidth={2} />
+            </motion.div>
+            <h1 className="bg-gradient-to-r from-amber-400 to-orange-300 bg-clip-text text-lg font-semibold text-transparent">
+              Solar Grid Monitor
+            </h1>
           </div>
           <div className="flex items-center gap-3 text-sm">
             <span className="hidden text-slate-400 sm:inline">{email}</span>

@@ -54,7 +54,14 @@ export default function LoginPage() {
         className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900/60 p-8 shadow-xl shadow-black/20 backdrop-blur"
       >
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-semibold text-slate-50">Solar Grid Monitor</h1>
+          <div className="mb-3 flex justify-center">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-400/10 text-2xl">
+              ☀️
+            </span>
+          </div>
+          <h1 className="bg-gradient-to-r from-amber-400 to-orange-300 bg-clip-text text-2xl font-semibold text-transparent">
+            Solar Grid Monitor
+          </h1>
           <p className="mt-1 text-sm text-slate-400">
             {mode === "sign-in" ? "Sign in to view the dashboard" : "Create a new account"}
           </p>
@@ -71,7 +78,7 @@ export default function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/50"
               placeholder="you@example.com"
             />
           </div>
@@ -86,7 +93,7 @@ export default function LoginPage() {
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/50"
               placeholder="••••••••"
             />
           </div>
@@ -97,7 +104,7 @@ export default function LoginPage() {
             </p>
           )}
           {message && (
-            <p className="rounded-lg border border-emerald-900 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-300">
+            <p className="rounded-lg border border-amber-900 bg-amber-950/50 px-3 py-2 text-sm text-amber-300">
               {message}
             </p>
           )}
@@ -105,7 +112,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-60"
+            className="w-full rounded-lg bg-gradient-to-r from-amber-500 to-orange-400 px-3 py-2 text-sm font-semibold text-slate-950 transition-opacity hover:opacity-90 disabled:opacity-60"
           >
             {loading ? "Please wait…" : mode === "sign-in" ? "Sign in" : "Sign up"}
           </button>

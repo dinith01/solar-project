@@ -2,9 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
+import { Sun, Home, Zap } from "lucide-react";
 import StatusBadge, { type StatusVariant } from "@/components/StatusBadge";
 import RelayToggle from "@/components/RelayToggle";
-import { formatVoltage, formatCurrent, formatPower, formatTimestamp, isStale } from "@/lib/utils/format";
+import AnimatedValue from "@/components/AnimatedValue";
+import { formatTimestamp, isStale } from "@/lib/utils/format";
 import { STALE_AFTER_MS } from "@/lib/utils/constants";
 import type { Node, Reading, RelayCommand, RelayStatus, UserRole } from "@/types/domain";
 
@@ -14,14 +16,22 @@ interface HouseCardProps {
   reading: Reading | null;
   relayCommand?: RelayCommand;
   relayStatus?: RelayStatus;
-  accent?: "emerald" | "sky";
+  accent?: "amber" | "sky";
+  index?: number;
 }
 
-export default function HouseCard({ node, role, reading, relayCommand, relayStatus, accent = "sky" }: HouseCardProps) {
+export default function HouseCard({
+  node,
+  role,
+  reading,
+  relayCommand,
+  relayStatus,
+  accent = "sky",
+  index = 0,
+}: HouseCardProps) {
   const hasData = !!reading;
   const cutoff = relayStatus?.actual_state === "cutoff";
 
-  // isStale calls Date.now() — must be client-only to avoid SSR/hydration mismatch.
   const [stale, setStale] = useState(false);
   useEffect(() => {
     setStale(hasData && isStale(reading!.recorded_at, STALE_AFTER_MS));
@@ -32,21 +42,39 @@ export default function HouseCard({ node, role, reading, relayCommand, relayStat
   else if (stale) variant = "stale";
   else if (hasData) variant = "online";
 
-  const accentColor = accent === "emerald" ? "text-emerald-400" : "text-sky-400";
+  const isAmber = accent === "amber";
+  const accentColor = isAmber ? "text-amber-400" : "text-sky-400";
+  const cardBg = isAmber
+    ? "bg-amber-950/20 border-amber-800/40"
+    : "bg-sky-950/10 border-sky-800/30";
+  const Icon = isAmber ? Sun : Home;
+  const iconColor = isAmber ? "text-amber-400" : "text-sky-400";
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: "easeOut" }}
-      className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5 shadow-lg shadow-black/10"
+      transition={{ duration: 0.4, ease: "easeOut", delay: index * 0.12 }}
+      className={`rounded-2xl border p-5 shadow-lg shadow-black/20 ${cardBg}`}
     >
       <div className="flex items-start justify-between">
-        <div>
-          <h3 className="text-sm font-medium text-slate-400">{node.name}</h3>
-          <p className={`mt-1 text-2xl font-semibold tabular-nums ${accentColor}`}>
-            {hasData ? formatPower(reading!.power) : "—"}
-          </p>
+        <div className="flex items-start gap-3">
+          <div className={`mt-0.5 rounded-lg p-1.5 ${isAmber ? "bg-amber-400/10" : "bg-sky-400/10"}`}>
+            <Icon size={16} className={iconColor} />
+          </div>
+          <div>
+            <h3 className="text-sm font-medium text-slate-400">{node.name}</h3>
+            <p className={`mt-0.5 flex items-baseline gap-1 text-2xl font-semibold tabular-nums ${accentColor}`}>
+              {hasData ? (
+                <>
+                  <AnimatedValue value={reading!.power} decimals={1} />
+                  <span className="text-sm font-normal text-slate-500">W</span>
+                </>
+              ) : (
+                "—"
+              )}
+            </p>
+          </div>
         </div>
         <StatusBadge variant={variant} />
       </div>
@@ -59,12 +87,22 @@ export default function HouseCard({ node, role, reading, relayCommand, relayStat
           className="mt-4 grid grid-cols-2 gap-3 text-sm"
         >
           <div>
-            <dt className="text-slate-500">Voltage</dt>
-            <dd className="font-medium tabular-nums text-slate-200">{formatVoltage(reading!.voltage)}</dd>
+            <dt className="flex items-center gap-1 text-slate-500">
+              <Zap size={10} />
+              Voltage
+            </dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-slate-200">
+              <AnimatedValue value={reading!.voltage} decimals={1} suffix=" V" />
+            </dd>
           </div>
           <div>
-            <dt className="text-slate-500">Current</dt>
-            <dd className="font-medium tabular-nums text-slate-200">{formatCurrent(reading!.current)}</dd>
+            <dt className="flex items-center gap-1 text-slate-500">
+              <Zap size={10} />
+              Current
+            </dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-slate-200">
+              <AnimatedValue value={reading!.current} decimals={3} suffix=" A" />
+            </dd>
           </div>
         </motion.dl>
       ) : (
@@ -77,7 +115,7 @@ export default function HouseCard({ node, role, reading, relayCommand, relayStat
         </motion.p>
       )}
 
-      <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3 text-xs text-slate-500">
+      <div className="mt-4 flex items-center justify-between border-t border-slate-800/60 pt-3 text-xs text-slate-500">
         <span suppressHydrationWarning>Updated {formatTimestamp(reading?.recorded_at ?? null)}</span>
         {node.has_relay && relayCommand && relayStatus && (
           <RelayToggle

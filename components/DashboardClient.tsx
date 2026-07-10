@@ -5,6 +5,7 @@ import { HOUSE_NODE_IDS, NODE_IDS } from "@/lib/utils/constants";
 import HouseCard from "@/components/HouseCard";
 import TotalDemandSummary from "@/components/TotalDemandSummary";
 import PowerChart from "@/components/PowerChart";
+import PowerFlowDiagram from "@/components/PowerFlowDiagram";
 import type { Node, Reading, RelayCommand, RelayStatus, UserRole } from "@/types/domain";
 
 interface DashboardClientProps {
@@ -32,6 +33,8 @@ export default function DashboardClient({ role, nodes, ...initial }: DashboardCl
     <div className="flex flex-col gap-6">
       <TotalDemandSummary generationPower={generationPower} totalDemandPower={totalDemandPower} />
 
+      <PowerFlowDiagram latestByNode={latestByNode} relayStatus={relayStatus} />
+
       {generationNode && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <HouseCard
@@ -40,9 +43,10 @@ export default function DashboardClient({ role, nodes, ...initial }: DashboardCl
             reading={latestByNode[generationNode.id] ?? null}
             relayCommand={relayCommands[generationNode.id]}
             relayStatus={relayStatus[generationNode.id]}
-            accent="emerald"
+            accent="amber"
+            index={0}
           />
-          {houseNodes.map((node) => (
+          {houseNodes.map((node, i) => (
             <HouseCard
               key={node.id}
               node={node}
@@ -51,6 +55,7 @@ export default function DashboardClient({ role, nodes, ...initial }: DashboardCl
               relayCommand={relayCommands[node.id]}
               relayStatus={relayStatus[node.id]}
               accent="sky"
+              index={i + 1}
             />
           ))}
         </div>
