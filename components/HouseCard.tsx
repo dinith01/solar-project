@@ -34,7 +34,10 @@ export default function HouseCard({
 
   const [stale, setStale] = useState(false);
   useEffect(() => {
-    setStale(hasData && isStale(reading!.recorded_at, STALE_AFTER_MS));
+    const check = () => setStale(hasData && isStale(reading?.recorded_at ?? null, STALE_AFTER_MS));
+    check();
+    const id = setInterval(check, 5_000);
+    return () => clearInterval(id);
   }, [hasData, reading]);
 
   let variant: StatusVariant = "offline";
