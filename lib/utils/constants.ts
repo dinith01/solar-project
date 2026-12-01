@@ -7,6 +7,15 @@ export const NODE_IDS = {
   HOUSE_3: "house-03",
 } as const;
 
+export const GENERATION_NODE_IDS: string[] = [
+  NODE_IDS.HOUSE_1,
+  NODE_IDS.HOUSE_2,
+];
+
+export const DEMAND_NODE_IDS: string[] = [
+  NODE_IDS.HOUSE_3,
+];
+
 export const HOUSE_NODE_IDS: string[] = [
   NODE_IDS.HOUSE_1,
   NODE_IDS.HOUSE_2,

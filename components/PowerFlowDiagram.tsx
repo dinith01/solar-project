@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { HOUSE_NODE_IDS, NODE_IDS } from "@/lib/utils/constants";
+import { NODE_IDS } from "@/lib/utils/constants";
 import type { Reading, RelayStatus } from "@/types/domain";
 
 interface PowerFlowDiagramProps {
@@ -9,17 +9,30 @@ interface PowerFlowDiagramProps {
   relayStatus: Record<string, RelayStatus>;
 }
 
-// SVG layout constants
-const CX = 200; // sun center x
-const SY = 32;  // sun center y
-const HOUSES = [
-  { id: HOUSE_NODE_IDS[0], cx: 72,  cy: 110, label: "H1" },
-  { id: HOUSE_NODE_IDS[1], cx: 200, cy: 110, label: "H2" },
-  { id: HOUSE_NODE_IDS[2], cx: 328, cy: 110, label: "H3" },
+// SVG layout constants: 2 Generation houses on top -> 1 Demand house on bottom
+const GENERATORS = [
+  { id: NODE_IDS.HOUSE_1, cx: 112, cy: 36, label: "H1", role: "Generation" },
+  { id: NODE_IDS.HOUSE_2, cx: 288, cy: 36, label: "H2", role: "Generation" },
 ];
 
+const DEMAND = {
+  id: NODE_IDS.HOUSE_3,
+  cx: 200,
+  cy: 114,
+  label: "H3",
+  role: "Demand",
+};
+
 export default function PowerFlowDiagram({ latestByNode, relayStatus }: PowerFlowDiagramProps) {
-  const hasGenData = !!latestByNode[NODE_IDS.GENERATION];
+  const isDemandCutoff = relayStatus[DEMAND.id]?.actual_state === "cutoff";
+  const hasDemandData = !!latestByNode[DEMAND.id];
+
+  const anyGeneratorActive = GENERATORS.some((gen) => {
+    const genCutoff = relayStatus[gen.id]?.actual_state === "cutoff";
+    return !!latestByNode[gen.id] && !genCutoff;
+  });
+
+  const demandActive = (hasDemandData || anyGeneratorActive) && !isDemandCutoff;
 
   return (
     <motion.div
@@ -29,7 +42,7 @@ export default function PowerFlowDiagram({ latestByNode, relayStatus }: PowerFlo
       className="rounded-2xl border border-slate-800 bg-slate-900/40 px-4 py-3 shadow-lg shadow-black/10"
     >
       <p className="mb-1 text-xs text-slate-500">Power Flow</p>
-      <svg viewBox="0 0 400 148" className="w-full" aria-label="Power flow diagram">
+      <svg viewBox="0 0 400 156" className="w-full" aria-label="Power flow diagram">
         <defs>
           <filter id="glow-amber">
             <feGaussianBlur stdDeviation="3" result="blur" />
@@ -47,44 +60,51 @@ export default function PowerFlowDiagram({ latestByNode, relayStatus }: PowerFlo
           </filter>
         </defs>
 
-        {/* Flow lines + dots for each house */}
-        {HOUSES.map((house, i) => {
-          const isCutoff = relayStatus[house.id]?.actual_state === "cutoff";
-          const hasHouseData = !!latestByNode[house.id];
-          const active = hasGenData && hasHouseData && !isCutoff;
+        {/* Flow lines + animated dots from H1 & H2 (Generation) -> H3 (Demand) */}
+        {GENERATORS.map((gen, i) => {
+          const isGenCutoff = relayStatus[gen.id]?.actual_state === "cutoff";
+          const hasGenData = !!latestByNode[gen.id];
+          const pathCutoff = isGenCutoff || isDemandCutoff;
+          const active = hasGenData && !pathCutoff;
 
-          const lineColor = isCutoff ? "#ef4444" : active ? "#fbbf24" : "#334155";
-          const lineOpacity = isCutoff ? 0.35 : active ? 0.6 : 0.2;
-          const dotColor = isCutoff ? "#ef4444" : "#fbbf24";
+          const lineColor = pathCutoff ? "#ef4444" : active ? "#fbbf24" : "#334155";
+          const lineOpacity = pathCutoff ? 0.35 : active ? 0.65 : 0.25;
+
+          const x1 = gen.cx;
+          const y1 = gen.cy + 15;
+          const x2 = DEMAND.cx;
+          const y2 = DEMAND.cy - 14;
 
           return (
-            <g key={house.id}>
-              {/* Static line */}
+            <g key={gen.id}>
+              {/* Static connection line */}
               <line
-                x1={CX} y1={SY + 14}
-                x2={house.cx} y2={house.cy - 14}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
                 stroke={lineColor}
                 strokeWidth={1.5}
                 strokeOpacity={lineOpacity}
-                strokeDasharray={isCutoff ? "4 3" : undefined}
+                strokeDasharray={pathCutoff ? "4 3" : undefined}
               />
 
-              {/* Animated travelling dot — only when active */}
+              {/* Animated travelling dot from generator -> H3 when active */}
               {active && (
                 <motion.circle
                   r={3}
-                  fill={dotColor}
+                  fill="#fbbf24"
                   filter="url(#glow-amber)"
                   initial={{ opacity: 0 }}
                   animate={{
                     opacity: [0, 1, 1, 0],
-                    cx: [CX, house.cx],
-                    cy: [SY + 14, house.cy - 14],
+                    cx: [x1, x2],
+                    cy: [y1, y2],
                   }}
                   transition={{
-                    duration: 2.4,
+                    duration: 2.2,
                     repeat: Infinity,
-                    delay: i * 0.8,
+                    delay: i * 1.1,
                     ease: "linear",
                     times: [0, 0.1, 0.9, 1],
                   }}
@@ -94,68 +114,97 @@ export default function PowerFlowDiagram({ latestByNode, relayStatus }: PowerFlo
           );
         })}
 
-        {/* Sun node */}
-        <circle
-          cx={CX} cy={SY} r={14}
-          fill="#451a03"
-          stroke={hasGenData ? "#fbbf24" : "#44403c"}
-          strokeWidth={hasGenData ? 2 : 1}
-          filter={hasGenData ? "url(#glow-amber)" : undefined}
-        />
-        {/* Sun rays (simple cross + diagonals) */}
-        {[0, 45, 90, 135].map((deg) => {
-          const rad = (deg * Math.PI) / 180;
-          return (
-            <line
-              key={deg}
-              x1={CX + Math.cos(rad) * 17}
-              y1={SY + Math.sin(rad) * 17}
-              x2={CX + Math.cos(rad) * 21}
-              y2={SY + Math.sin(rad) * 21}
-              stroke={hasGenData ? "#fbbf24" : "#44403c"}
-              strokeWidth={1.5}
-              strokeLinecap="round"
-              opacity={hasGenData ? 0.8 : 0.4}
-            />
-          );
-        })}
-        <text x={CX} y={SY + 4} textAnchor="middle" fontSize={8} fill={hasGenData ? "#fbbf24" : "#78716c"} fontWeight="600">
-          ☀
-        </text>
-        <text x={CX} y={SY + 26} textAnchor="middle" fontSize={9} fill="#64748b">
-          Solar
-        </text>
-
-        {/* House nodes */}
-        {HOUSES.map((house) => {
-          const isCutoff = relayStatus[house.id]?.actual_state === "cutoff";
-          const hasHouseData = !!latestByNode[house.id];
-          const active = hasHouseData && !isCutoff;
+        {/* Generation nodes: H1 and H2 */}
+        {GENERATORS.map((gen) => {
+          const isCutoff = relayStatus[gen.id]?.actual_state === "cutoff";
+          const hasData = !!latestByNode[gen.id];
+          const active = hasData && !isCutoff;
 
           return (
-            <g key={house.id}>
+            <g key={gen.id}>
               <circle
-                cx={house.cx} cy={house.cy} r={13}
-                fill={isCutoff ? "#1c0a0a" : "#0c1a29"}
-                stroke={isCutoff ? "#ef4444" : active ? "#38bdf8" : "#1e3a5f"}
-                strokeWidth={active ? 1.5 : 1}
-                filter={active ? "url(#glow-sky)" : undefined}
+                cx={gen.cx}
+                cy={gen.cy}
+                r={14}
+                fill={isCutoff ? "#1c0a0a" : "#451a03"}
+                stroke={isCutoff ? "#ef4444" : active ? "#fbbf24" : "#44403c"}
+                strokeWidth={active ? 2 : 1}
+                filter={active ? "url(#glow-amber)" : undefined}
               />
+              {/* Subtle sun rays around active generator nodes */}
+              {!isCutoff &&
+                [0, 45, 90, 135].map((deg) => {
+                  const rad = (deg * Math.PI) / 180;
+                  return (
+                    <line
+                      key={deg}
+                      x1={gen.cx + Math.cos(rad) * 17}
+                      y1={gen.cy + Math.sin(rad) * 17}
+                      x2={gen.cx + Math.cos(rad) * 20}
+                      y2={gen.cy + Math.sin(rad) * 20}
+                      stroke={active ? "#fbbf24" : "#44403c"}
+                      strokeWidth={1.3}
+                      strokeLinecap="round"
+                      opacity={active ? 0.8 : 0.35}
+                    />
+                  );
+                })}
               <text
-                x={house.cx} y={house.cy + 4}
+                x={gen.cx}
+                y={gen.cy + 4}
                 textAnchor="middle"
                 fontSize={9}
-                fill={isCutoff ? "#f87171" : active ? "#38bdf8" : "#334155"}
+                fill={isCutoff ? "#f87171" : active ? "#fbbf24" : "#78716c"}
                 fontWeight="600"
               >
-                {isCutoff ? "✕" : "⌂"}
+                {isCutoff ? "■" : "☀"}
               </text>
-              <text x={house.cx} y={house.cy + 25} textAnchor="middle" fontSize={9} fill="#64748b">
-                {house.label}
+              <text
+                x={gen.cx}
+                y={gen.cy - 22}
+                textAnchor="middle"
+                fontSize={9}
+                fill="#94a3b8"
+                fontWeight="500"
+              >
+                {gen.label} · {gen.role}
               </text>
             </g>
           );
         })}
+
+        {/* Demand node: H3 */}
+        <g>
+          <circle
+            cx={DEMAND.cx}
+            cy={DEMAND.cy}
+            r={14}
+            fill={isDemandCutoff ? "#1c0a0a" : "#0c1a29"}
+            stroke={isDemandCutoff ? "#ef4444" : demandActive ? "#38bdf8" : "#1e3a5f"}
+            strokeWidth={demandActive ? 1.8 : 1}
+            filter={demandActive ? "url(#glow-sky)" : undefined}
+          />
+          <text
+            x={DEMAND.cx}
+            y={DEMAND.cy + 4}
+            textAnchor="middle"
+            fontSize={9}
+            fill={isDemandCutoff ? "#f87171" : demandActive ? "#38bdf8" : "#334155"}
+            fontWeight="600"
+          >
+            {isDemandCutoff ? "■" : "⌂"}
+          </text>
+          <text
+            x={DEMAND.cx}
+            y={DEMAND.cy + 27}
+            textAnchor="middle"
+            fontSize={9}
+            fill="#94a3b8"
+            fontWeight="500"
+          >
+            {DEMAND.label} · {DEMAND.role}
+          </text>
+        </g>
       </svg>
     </motion.div>
   );

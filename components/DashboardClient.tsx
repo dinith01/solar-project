@@ -1,7 +1,7 @@
 "use client";
 
 import { useRealtimeGrid } from "@/lib/hooks/useRealtimeGrid";
-import { HOUSE_NODE_IDS, NODE_IDS } from "@/lib/utils/constants";
+import { DEMAND_NODE_IDS, GENERATION_NODE_IDS } from "@/lib/utils/constants";
 import HouseCard from "@/components/HouseCard";
 import TotalDemandSummary from "@/components/TotalDemandSummary";
 import PowerChart from "@/components/PowerChart";
@@ -20,13 +20,19 @@ export default function DashboardClient({ role, nodes, ...initial }: DashboardCl
   const { latestByNode, relayCommands, relayStatus, chartData } = useRealtimeGrid(initial);
 
   const nodesById = Object.fromEntries(nodes.map((n) => [n.id, n]));
-  const generationNode = nodesById[NODE_IDS.GENERATION];
-  const houseNodes = HOUSE_NODE_IDS.map((id) => nodesById[id]).filter(Boolean);
+  const generationNodes = GENERATION_NODE_IDS.map((id) => nodesById[id]).filter(Boolean);
+  const demandNodes = DEMAND_NODE_IDS.map((id) => nodesById[id]).filter(Boolean);
 
-  const generationPower = latestByNode[NODE_IDS.GENERATION]?.power ?? null;
-  const houseReadings = HOUSE_NODE_IDS.map((id) => latestByNode[id]);
-  const totalDemandPower = houseReadings.some((r) => r)
-    ? houseReadings.reduce((sum: number, r) => sum + (r?.power ?? 0), 0)
+  // Generation = House 1 + House 2
+  const generationReadings = GENERATION_NODE_IDS.map((id) => latestByNode[id]);
+  const generationPower = generationReadings.some((r) => r)
+    ? generationReadings.reduce((sum: number, r) => sum + (r?.power ?? 0), 0)
+    : null;
+
+  // Demand = House 3
+  const demandReadings = DEMAND_NODE_IDS.map((id) => latestByNode[id]);
+  const totalDemandPower = demandReadings.some((r) => r)
+    ? demandReadings.reduce((sum: number, r) => sum + (r?.power ?? 0), 0)
     : null;
 
   return (
@@ -35,31 +41,32 @@ export default function DashboardClient({ role, nodes, ...initial }: DashboardCl
 
       <PowerFlowDiagram latestByNode={latestByNode} relayStatus={relayStatus} />
 
-      {generationNode && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {generationNodes.map((node, i) => (
           <HouseCard
-            node={generationNode}
+            key={node.id}
+            node={node}
             role={role}
-            reading={latestByNode[generationNode.id] ?? null}
-            relayCommand={relayCommands[generationNode.id]}
-            relayStatus={relayStatus[generationNode.id]}
+            reading={latestByNode[node.id] ?? null}
+            relayCommand={relayCommands[node.id]}
+            relayStatus={relayStatus[node.id]}
             accent="amber"
-            index={0}
+            index={i}
           />
-          {houseNodes.map((node, i) => (
-            <HouseCard
-              key={node.id}
-              node={node}
-              role={role}
-              reading={latestByNode[node.id] ?? null}
-              relayCommand={relayCommands[node.id]}
-              relayStatus={relayStatus[node.id]}
-              accent="sky"
-              index={i + 1}
-            />
-          ))}
-        </div>
-      )}
+        ))}
+        {demandNodes.map((node, i) => (
+          <HouseCard
+            key={node.id}
+            node={node}
+            role={role}
+            reading={latestByNode[node.id] ?? null}
+            relayCommand={relayCommands[node.id]}
+            relayStatus={relayStatus[node.id]}
+            accent="sky"
+            index={generationNodes.length + i}
+          />
+        ))}
+      </div>
 
       <PowerChart data={chartData} />
     </div>
