@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRealtimeGrid } from "@/lib/hooks/useRealtimeGrid";
-import { DEMAND_NODE_IDS, GENERATION_NODE_IDS } from "@/lib/utils/constants";
+import { DEMAND_NODE_IDS, GENERATION_NODE_IDS, STALE_AFTER_MS } from "@/lib/utils/constants";
+import { isStale } from "@/lib/utils/format";
 import HouseCard from "@/components/HouseCard";
 import TotalDemandSummary from "@/components/TotalDemandSummary";
 import PowerChart from "@/components/PowerChart";
@@ -19,21 +21,29 @@ interface DashboardClientProps {
 export default function DashboardClient({ role, nodes, ...initial }: DashboardClientProps) {
   const { latestByNode, relayCommands, relayStatus, chartData } = useRealtimeGrid(initial);
 
+  // Re-evaluate staleness every 5s so stale nodes drop to 0 even when no new readings arrive
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 5_000);
+    return () => clearInterval(id);
+  }, []);
+
   const nodesById = Object.fromEntries(nodes.map((n) => [n.id, n]));
   const generationNodes = GENERATION_NODE_IDS.map((id) => nodesById[id]).filter(Boolean);
   const demandNodes = DEMAND_NODE_IDS.map((id) => nodesById[id]).filter(Boolean);
 
-  // Generation = House 1 + House 2
-  const generationReadings = GENERATION_NODE_IDS.map((id) => latestByNode[id]);
-  const generationPower = generationReadings.some((r) => r)
-    ? generationReadings.reduce((sum: number, r) => sum + (r?.power ?? 0), 0)
-    : null;
+  const getLivePower = (nodeId: string): number => {
+    const reading = latestByNode[nodeId];
+    if (!reading || isStale(reading.recorded_at, STALE_AFTER_MS)) return 0;
+    if (relayStatus[nodeId]?.actual_state === "cutoff") return 0;
+    return reading.power;
+  };
 
-  // Demand = House 3
-  const demandReadings = DEMAND_NODE_IDS.map((id) => latestByNode[id]);
-  const totalDemandPower = demandReadings.some((r) => r)
-    ? demandReadings.reduce((sum: number, r) => sum + (r?.power ?? 0), 0)
-    : null;
+  // Generation = House 1 + House 2 (0 when no live incoming data)
+  const generationPower = GENERATION_NODE_IDS.reduce((sum, id) => sum + getLivePower(id), 0);
+
+  // Demand = House 3 (0 when no live incoming data)
+  const totalDemandPower = DEMAND_NODE_IDS.reduce((sum, id) => sum + getLivePower(id), 0);
 
   return (
     <div className="flex flex-col gap-6">

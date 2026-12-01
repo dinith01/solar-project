@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { NODE_IDS } from "@/lib/utils/constants";
+import { NODE_IDS, STALE_AFTER_MS } from "@/lib/utils/constants";
+import { isStale } from "@/lib/utils/format";
 import type { Reading, RelayStatus } from "@/types/domain";
 
 interface PowerFlowDiagramProps {
@@ -24,12 +26,24 @@ const DEMAND = {
 };
 
 export default function PowerFlowDiagram({ latestByNode, relayStatus }: PowerFlowDiagramProps) {
+  // Re-check staleness every 5s so animations stop automatically when a device disconnects
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 5_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const hasLiveData = (nodeId: string) => {
+    const reading = latestByNode[nodeId];
+    return !!reading && !isStale(reading.recorded_at, STALE_AFTER_MS);
+  };
+
   const isDemandCutoff = relayStatus[DEMAND.id]?.actual_state === "cutoff";
-  const hasDemandData = !!latestByNode[DEMAND.id];
+  const hasDemandData = hasLiveData(DEMAND.id);
 
   const anyGeneratorActive = GENERATORS.some((gen) => {
     const genCutoff = relayStatus[gen.id]?.actual_state === "cutoff";
-    return !!latestByNode[gen.id] && !genCutoff;
+    return hasLiveData(gen.id) && !genCutoff;
   });
 
   const demandActive = (hasDemandData || anyGeneratorActive) && !isDemandCutoff;
@@ -63,7 +77,7 @@ export default function PowerFlowDiagram({ latestByNode, relayStatus }: PowerFlo
         {/* Flow lines + animated dots from H1 & H2 (Generation) -> H3 (Demand) */}
         {GENERATORS.map((gen, i) => {
           const isGenCutoff = relayStatus[gen.id]?.actual_state === "cutoff";
-          const hasGenData = !!latestByNode[gen.id];
+          const hasGenData = hasLiveData(gen.id);
           const pathCutoff = isGenCutoff || isDemandCutoff;
           const active = hasGenData && !pathCutoff;
 
@@ -89,7 +103,7 @@ export default function PowerFlowDiagram({ latestByNode, relayStatus }: PowerFlo
                 strokeDasharray={pathCutoff ? "4 3" : undefined}
               />
 
-              {/* Animated travelling dot from generator -> H3 when active */}
+              {/* Animated travelling dot from generator -> H3 only when live data is arriving */}
               {active && (
                 <motion.circle
                   r={3}
@@ -117,7 +131,7 @@ export default function PowerFlowDiagram({ latestByNode, relayStatus }: PowerFlo
         {/* Generation nodes: H1 and H2 */}
         {GENERATORS.map((gen) => {
           const isCutoff = relayStatus[gen.id]?.actual_state === "cutoff";
-          const hasData = !!latestByNode[gen.id];
+          const hasData = hasLiveData(gen.id);
           const active = hasData && !isCutoff;
 
           return (

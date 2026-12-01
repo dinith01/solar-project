@@ -45,6 +45,12 @@ export default function HouseCard({
   else if (stale) variant = "stale";
   else if (hasData) variant = "online";
 
+  // Show 0 for power, voltage, and current whenever no live data is arriving
+  const isLive = hasData && !stale && !cutoff;
+  const displayPower = isLive ? reading!.power : 0;
+  const displayVoltage = isLive ? reading!.voltage : 0;
+  const displayCurrent = isLive ? reading!.current : 0;
+
   const isAmber = accent === "amber";
   const accentColor = isAmber ? "text-amber-400" : "text-sky-400";
   const cardBg = isAmber
@@ -68,55 +74,39 @@ export default function HouseCard({
           <div>
             <h3 className="text-sm font-medium text-slate-400">{node.name}</h3>
             <p className={`mt-0.5 flex items-baseline gap-1 text-2xl font-semibold tabular-nums ${accentColor}`}>
-              {hasData ? (
-                <>
-                  <AnimatedValue value={reading!.power} decimals={1} />
-                  <span className="text-sm font-normal text-slate-500">W</span>
-                </>
-              ) : (
-                "—"
-              )}
+              <AnimatedValue value={displayPower} decimals={1} />
+              <span className="text-sm font-normal text-slate-500">W</span>
             </p>
           </div>
         </div>
         <StatusBadge variant={variant} />
       </div>
 
-      {hasData ? (
-        <motion.dl
-          key={reading!.id}
-          initial={{ opacity: 0.4 }}
-          animate={{ opacity: 1 }}
-          className="mt-4 grid grid-cols-2 gap-3 text-sm"
-        >
-          <div>
-            <dt className="flex items-center gap-1 text-slate-500">
-              <Zap size={10} />
-              Voltage
-            </dt>
-            <dd className="mt-0.5 font-medium tabular-nums text-slate-200">
-              <AnimatedValue value={reading!.voltage} decimals={1} suffix=" V" />
-            </dd>
-          </div>
-          <div>
-            <dt className="flex items-center gap-1 text-slate-500">
-              <Zap size={10} />
-              Current
-            </dt>
-            <dd className="mt-0.5 font-medium tabular-nums text-slate-200">
-              <AnimatedValue value={reading!.current} decimals={3} suffix=" A" />
-            </dd>
-          </div>
-        </motion.dl>
-      ) : (
-        <motion.p
-          animate={{ opacity: [0.4, 1, 0.4] }}
-          transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
-          className="mt-4 text-sm text-slate-500"
-        >
-          No data received yet
-        </motion.p>
-      )}
+      <motion.dl
+        key={reading?.id ?? "empty"}
+        initial={{ opacity: 0.4 }}
+        animate={{ opacity: 1 }}
+        className="mt-4 grid grid-cols-2 gap-3 text-sm"
+      >
+        <div>
+          <dt className="flex items-center gap-1 text-slate-500">
+            <Zap size={10} />
+            Voltage
+          </dt>
+          <dd className="mt-0.5 font-medium tabular-nums text-slate-200">
+            <AnimatedValue value={displayVoltage} decimals={1} suffix=" V" />
+          </dd>
+        </div>
+        <div>
+          <dt className="flex items-center gap-1 text-slate-500">
+            <Zap size={10} />
+            Current
+          </dt>
+          <dd className="mt-0.5 font-medium tabular-nums text-slate-200">
+            <AnimatedValue value={displayCurrent} decimals={3} suffix=" A" />
+          </dd>
+        </div>
+      </motion.dl>
 
       <div className="mt-4 flex items-center justify-between border-t border-slate-800/60 pt-3 text-xs text-slate-500">
         <span suppressHydrationWarning>Updated {formatTimestamp(reading?.recorded_at ?? null)}</span>
