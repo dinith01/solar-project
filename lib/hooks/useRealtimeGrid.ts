@@ -3,7 +3,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { CHART_MAX_POINTS, HOUSE_NODE_IDS, NODE_IDS } from "@/lib/utils/constants";
+import {
+  CHART_MAX_POINTS,
+  DEMAND_NODE_IDS,
+  GENERATION_NODE_IDS,
+  STALE_AFTER_MS,
+} from "@/lib/utils/constants";
+import { isStale } from "@/lib/utils/format";
 import type { Reading, RelayCommand, RelayStatus } from "@/types/domain";
 import type { ChartPoint } from "@/components/PowerChart";
 
@@ -20,15 +26,39 @@ interface InitialGridData {
   relayStatus: Record<string, RelayStatus>;
 }
 
-function snapshotPoint(latestByNode: Record<string, Reading | undefined>): ChartPoint {
-  const generation = latestByNode[NODE_IDS.GENERATION]?.power ?? null;
-  const demandReadings = HOUSE_NODE_IDS.map((id) => latestByNode[id]?.power);
-  const demand = demandReadings.some((p) => p !== undefined)
-    ? demandReadings.reduce((sum: number, p) => sum + (p ?? 0), 0)
-    : null;
+function getLivePower(
+  nodeId: string,
+  latestByNode: Record<string, Reading | undefined>,
+  relayStatus: Record<string, RelayStatus>,
+): number {
+  const reading = latestByNode[nodeId];
+  if (!reading || isStale(reading.recorded_at, STALE_AFTER_MS)) return 0;
+  if (relayStatus[nodeId]?.actual_state === "cutoff") return 0;
+  return reading.power;
+}
+
+function snapshotPoint(
+  latestByNode: Record<string, Reading | undefined>,
+  relayStatus: Record<string, RelayStatus>,
+): ChartPoint {
+  // Generation = House 1 + House 2 (0 when stale/offline or cut off)
+  const generation = GENERATION_NODE_IDS.reduce(
+    (sum, id) => sum + getLivePower(id, latestByNode, relayStatus),
+    0,
+  );
+
+  // Demand = House 3 (0 when stale/offline or cut off)
+  const demand = DEMAND_NODE_IDS.reduce(
+    (sum, id) => sum + getLivePower(id, latestByNode, relayStatus),
+    0,
+  );
 
   return {
-    time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    time: new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }),
     generation,
     demand,
   };
@@ -49,9 +79,14 @@ export function useRealtimeGrid(initial: InitialGridData): GridState {
     latestByNodeRef.current = latestByNode;
   }, [latestByNode]);
 
+  const relayStatusRef = useRef(relayStatus);
+  useEffect(() => {
+    relayStatusRef.current = relayStatus;
+  }, [relayStatus]);
+
   // Seed the first chart point after mount (safe to call toLocaleTimeString client-side).
   useEffect(() => {
-    setChartData([snapshotPoint(initial.latestByNode)]);
+    setChartData([snapshotPoint(initial.latestByNode, initial.relayStatus)]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -81,9 +116,10 @@ export function useRealtimeGrid(initial: InitialGridData): GridState {
           (payload) => {
             const reading = payload.new as Reading;
             const next = { ...latestByNodeRef.current, [reading.node_id]: reading };
+            latestByNodeRef.current = next;
             setLatestByNode(next);
             setChartData((prev) => {
-              const updated = [...prev, snapshotPoint(next)];
+              const updated = [...prev, snapshotPoint(next, relayStatusRef.current)];
               return updated.length > CHART_MAX_POINTS ? updated.slice(-CHART_MAX_POINTS) : updated;
             });
           },
@@ -93,7 +129,13 @@ export function useRealtimeGrid(initial: InitialGridData): GridState {
           { event: "UPDATE", schema: "public", table: "relay_status" },
           (payload) => {
             const status = payload.new as RelayStatus;
-            setRelayStatus((prev) => ({ ...prev, [status.node_id]: status }));
+            const nextStatus = { ...relayStatusRef.current, [status.node_id]: status };
+            relayStatusRef.current = nextStatus;
+            setRelayStatus(nextStatus);
+            setChartData((prev) => {
+              const updated = [...prev, snapshotPoint(latestByNodeRef.current, nextStatus)];
+              return updated.length > CHART_MAX_POINTS ? updated.slice(-CHART_MAX_POINTS) : updated;
+            });
           },
         )
         .on(
@@ -116,13 +158,13 @@ export function useRealtimeGrid(initial: InitialGridData): GridState {
     // The browser client picks up the new JWT via TOKEN_REFRESHED / SIGNED_IN.
     // Without this, the WebSocket auth is stale and postgres_changes events are
     // silently dropped by Supabase's RLS check — appearing as a "freeze".
-    const { data: { subscription: authListener } } = supabase.auth.onAuthStateChange(
-      (event) => {
-        if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN") {
-          subscribe();
-        }
-      },
-    );
+    const {
+      data: { subscription: authListener },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN") {
+        subscribe();
+      }
+    });
 
     return () => {
       authListener.unsubscribe();

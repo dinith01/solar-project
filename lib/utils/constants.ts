@@ -1,5 +1,6 @@
 import type { RelayState } from "@/types/domain";
 
+
 export const NODE_IDS = {
   GENERATION: "gen-01",
   HOUSE_1: "house-01",
